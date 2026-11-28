@@ -1,0 +1,102 @@
+name: Build NEXUS Debug APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: assembleDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0'
+
+      # Sicherheitscheck: nur sinnvoll, wenn das Wrapper-JAR eingecheckt ist.
+      - name: Validate Gradle wrapper
+        if: ${{ hashFiles('gradle/wrapper/gradle-wrapper.jar') != '' }}
+        uses: gradle/actions/wrapper-validation@v4
+
+      # Gradle 8.9 (entspricht gradle-wrapper.properties) + Gradle-Cache.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # Fallback: fehlt gradle/wrapper/gradle-wrapper.jar im Repository, wird es
+      # hier mit Gradle 8.9 erzeugt. gradlew, gradlew.bat und die vorhandene
+      # gradle-wrapper.properties bleiben unverändert.
+      - name: Bootstrap wrapper JAR if missing
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "gradle-wrapper.jar fehlt - wird mit Gradle 8.9 erzeugt."
+            tmp="$(mktemp -d)"
+            (cd "$tmp" && touch settings.gradle && gradle wrapper --gradle-version 8.9 --distribution-type bin)
+            mkdir -p gradle/wrapper
+            cp "$tmp/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/gradle-wrapper.jar
+          fi
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Resolve dependencies
+        run: ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      # Unit-Tests des Agent Core (Intent Recognition, Planner, Tool Router, Execution Engine).
+      # Laufen nach dem APK-Build, damit ein Testfehler das APK nicht verhindert, den Job aber rot macht.
+      - name: Run unit tests (intelligence)
+        run: ./gradlew :intelligence:testDebugUnitTest --stacktrace
+
+      - name: Upload test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-unit-test-results
+          path: intelligence/build/test-results/
+          if-no-files-found: ignore
+
+      # automation, files und plugins sind (noch) keine Abhängigkeit von :app
+      # und werden von :app:assembleDebug nicht mitgebaut - hier separat geprüft.
+      - name: Verify modules not linked into :app
+        run: ./gradlew :automation:assembleDebug :files:assembleDebug :plugins:assembleDebug --stacktrace
+
+      - name: Upload build reports on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-build-reports
+          path: |
+            **/build/reports/
+          if-no-files-found: ignore
