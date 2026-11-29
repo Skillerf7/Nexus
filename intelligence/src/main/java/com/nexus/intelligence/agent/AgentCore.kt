@@ -47,6 +47,28 @@ class AgentCore(
         return response
     }
 
+    /**
+     * Führt eine einzelne, von der Oberfläche ausgelöste Tool-Aktion aus (z. B. Foto-Analyse nach dem Anhängen).
+     * Auch hier läuft alles über Validator, ExecutionEngine und ToolRouter, wird protokolliert und im Verlauf vermerkt.
+     */
+    suspend fun runTool(
+        userText: String,
+        call: ToolCall,
+        description: String,
+        listener: ExecutionListener? = null,
+        confirmation: ConfirmationHandler? = null
+    ): AgentResponse {
+        memory.recordTurn(ConversationTurn(TurnRole.USER, userText, clock()))
+        val plan = Plan(
+            goal = description,
+            steps = listOf(PlanStep(id = "ui.run", description = description, call = call)),
+            request = userText
+        )
+        val response = executePlan(PlanningResult.Planned(plan), userText, listener, confirmation)
+        memory.recordTurn(ConversationTurn(TurnRole.ASSISTANT, response.text, clock()))
+        return response
+    }
+
     private suspend fun process(
         input: String,
         context: AgentContext,

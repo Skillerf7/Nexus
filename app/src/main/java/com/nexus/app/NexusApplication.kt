@@ -1,7 +1,25 @@
 package com.nexus.app
 
 import android.app.Application
+import com.nexus.browser.AccessibilityBrowserDriver
+import com.nexus.browser.BraveLauncher
+import com.nexus.browser.LiveActionTracker
+import com.nexus.browser.ResearchController
 import com.nexus.core.logging.NexusLogger
+import com.nexus.intelligence.tools.BrowserTool
+import com.nexus.intelligence.tools.ClothingTool
+import com.nexus.intelligence.tools.VisionTool
+import com.nexus.intelligence.tools.WeatherTool
+import com.nexus.lifecontext.clothing.ClothingRepository
+import com.nexus.lifecontext.location.DeviceLocationProvider
+import com.nexus.lifecontext.vision.ImageStore
+import com.nexus.lifecontext.vision.LocalImageAnalyzer
+import com.nexus.lifecontext.vision.MlKitImageLabeler
+import com.nexus.lifecontext.weather.OpenMeteoClient
+import com.nexus.lifecontext.weather.WeatherBriefing
+import com.nexus.lifecontext.weather.WeatherRepository
+import com.nexus.security.PermissionOverview
+import com.nexus.settings.SettingsRepository
 import com.nexus.database.NexusDatabase
 import com.nexus.device.DeviceInfoProvider
 import com.nexus.intelligence.agent.AgentCore
@@ -35,6 +53,21 @@ class NexusApplication : Application() {
     lateinit var toolRegistry: ToolRegistry
         private set
 
+    lateinit var imageStore: ImageStore
+        private set
+    lateinit var clothingRepository: ClothingRepository
+        private set
+    lateinit var imageAnalyzer: LocalImageAnalyzer
+        private set
+    lateinit var weatherBriefing: WeatherBriefing
+        private set
+    lateinit var liveActions: LiveActionTracker
+        private set
+    lateinit var permissions: PermissionOverview
+        private set
+    lateinit var settings: SettingsRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
 
@@ -47,7 +80,7 @@ class NexusApplication : Application() {
             true
         }
         NexusLogger.init(debug = isDebug)
-        NexusLogger.i("NEXUS Application starting – Phase 1 Foundation")
+        NexusLogger.i("NEXUS Application starting")
 
         // Database
         database = NexusDatabase.getInstance(this)
@@ -62,6 +95,32 @@ class NexusApplication : Application() {
         registry.register(DeviceTool(DeviceInfoProvider(this)))
         registry.register(NotesTool(NoteRepository(database.noteDao())))
         registry.register(ProjectsTool(ProjectRepository(database.projectDao())))
+
+        // LifeContext, Bildanalyse, Kleiderschrank (alles lokal; Wetter über Open-Meteo, nur auf Anfrage)
+        settings = SettingsRepository(this)
+        imageStore = ImageStore(this)
+        imageAnalyzer = LocalImageAnalyzer(imageStore, MlKitImageLabeler(imageStore))
+        clothingRepository = ClothingRepository(database.clothingDao(), imageStore)
+        val weatherRepository = WeatherRepository(
+            OpenMeteoClient(), database.savedLocationDao(), database.weatherSnapshotDao()
+        )
+        weatherBriefing = WeatherBriefing(settings, weatherRepository)
+        permissions = PermissionOverview(this)
+        registry.register(WeatherTool(weatherRepository, DeviceLocationProvider(this)))
+        registry.register(ClothingTool(clothingRepository, imageAnalyzer, imageStore))
+        registry.register(VisionTool(imageAnalyzer, imageStore))
+
+        // Browser-Agent (Brave, sichtbar). Lesen der Seiten nur mit aktivierter Bedienungshilfe.
+        liveActions = LiveActionTracker()
+        val localAi = NoOpLocalAiEngine()
+        val launcher = BraveLauncher(this)
+        registry.register(
+            BrowserTool(
+                launcher,
+                ResearchController(launcher, AccessibilityBrowserDriver(), database.researchDao(), liveActions),
+                localAi
+            )
+        )
         registry.register(HelpTool(registry))
         toolRegistry = registry
 

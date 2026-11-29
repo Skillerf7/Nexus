@@ -19,7 +19,9 @@ data class ToolActionSpec(
     val description: String,
     val params: List<ParamSpec> = emptyList(),
     val risk: ActionRisk = ActionRisk.READ,
-    val examples: List<String> = emptyList()
+    val examples: List<String> = emptyList(),
+    /** Zeitlimit der Aktion in Millisekunden (Standard 60 s). Längere Aktionen (Recherche) setzen mehr. */
+    val timeoutMs: Long = 60_000L
 )
 
 /** Konkreter Aufruf einer Tool-Aktion. */

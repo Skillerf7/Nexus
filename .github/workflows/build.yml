@@ -77,7 +77,7 @@ jobs:
       # Unit-Tests des Agent Core (Intent Recognition, Planner, Tool Router, Execution Engine).
       # Laufen nach dem APK-Build, damit ein Testfehler das APK nicht verhindert, den Job aber rot macht.
       - name: Run unit tests (intelligence)
-        run: ./gradlew :intelligence:testDebugUnitTest --stacktrace
+        run: ./gradlew :intelligence:testDebugUnitTest :lifecontext:testDebugUnitTest :browser:testDebugUnitTest --stacktrace
 
       - name: Upload test results
         if: ${{ always() }}
@@ -90,7 +90,7 @@ jobs:
       # automation, files und plugins sind (noch) keine Abhängigkeit von :app
       # und werden von :app:assembleDebug nicht mitgebaut - hier separat geprüft.
       - name: Verify modules not linked into :app
-        run: ./gradlew :automation:assembleDebug :files:assembleDebug :plugins:assembleDebug --stacktrace
+        run: ./gradlew :automation:assembleDebug :files:assembleDebug :plugins:assembleDebug :security:assembleDebug --stacktrace
 
       - name: Upload build reports on failure
         if: ${{ failure() }}

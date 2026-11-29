@@ -1,0 +1,131 @@
+package com.nexus.browser
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Passiver Dienst: reagiert nicht selbst auf Ereignisse, sondern stellt der Recherche
+ * ([AccessibilityBrowserDriver]) auf Anfrage Zugriff auf das Fenster von Brave bereit.
+ */
+class NexusAccessibilityService : AccessibilityService() {
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        AccessibilityBridge.attach(this)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        AccessibilityBridge.detach(this)
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        AccessibilityBridge.detach(this)
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+}
+
+object AccessibilityBridge {
+    @Volatile
+    private var service: NexusAccessibilityService? = null
+
+    val isConnected: Boolean get() = service != null
+
+    internal fun attach(s: NexusAccessibilityService) { service = s }
+
+    internal fun detach(s: NexusAccessibilityService) {
+        if (service === s) service = null
+    }
+
+    /** Wurzel des aktiven Fensters – nur, wenn es wirklich Brave gehört. */
+    internal fun braveRoot(): AccessibilityNodeInfo? {
+        val root = service?.rootInActiveWindow ?: return null
+        return if (root.packageName?.toString() == BraveLauncher.BRAVE_PACKAGE) root else null
+    }
+
+    internal fun back(): Boolean = service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) ?: false
+}
+
+class AccessibilityBrowserDriver : BrowserDriver {
+
+    override val isConnected: Boolean get() = AccessibilityBridge.isConnected
+
+    override fun visibleTexts(): List<String> {
+        val root = AccessibilityBridge.braveRoot() ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        walk(root, 0, intArrayOf(0)) { node ->
+            if (node.isVisibleToUser && !node.isPassword) labelOf(node)?.let { out.add(it) }
+            false
+        }
+        return out.toList()
+    }
+
+    override fun currentUrl(): String? {
+        val root = AccessibilityBridge.braveRoot() ?: return null
+        return root.findAccessibilityNodeInfosByViewId("${BraveLauncher.BRAVE_PACKAGE}:id/url_bar")
+            .firstOrNull()?.text?.toString()?.takeIf { it.isNotBlank() }
+    }
+
+    override fun resultCandidates(): List<String> {
+        val root = AccessibilityBridge.braveRoot() ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        walk(root, 0, intArrayOf(0)) { node ->
+            val id = node.viewIdResourceName.orEmpty()
+            if (node.isVisibleToUser && node.isClickable && !node.isPassword && !id.contains("toolbar") && !id.contains("url_bar")) {
+                labelOf(node)?.takeIf { it.length >= MIN_TITLE_LENGTH }?.let { out.add(it) }
+            }
+            false
+        }
+        return out.toList()
+    }
+
+    override fun clickByTitle(title: String): Boolean {
+        val root = AccessibilityBridge.braveRoot() ?: return false
+        var clicked = false
+        walk(root, 0, intArrayOf(0)) { node ->
+            if (!node.isPassword && labelOf(node) == title) {
+                var target: AccessibilityNodeInfo? = node
+                var hops = 0
+                while (target != null && !target.isClickable && hops < 5) {
+                    target = target.parent
+                    hops++
+                }
+                if (target != null && target.isClickable) {
+                    clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                }
+                true
+            } else {
+                false
+            }
+        }
+        return clicked
+    }
+
+    override fun goBack(): Boolean = AccessibilityBridge.back()
+
+    private fun labelOf(node: AccessibilityNodeInfo): String? =
+        (node.text?.toString() ?: node.contentDescription?.toString())?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Tiefensuche mit Obergrenze; [visit] liefert true, um die Suche zu beenden. */
+    private fun walk(node: AccessibilityNodeInfo, depth: Int, counter: IntArray, visit: (AccessibilityNodeInfo) -> Boolean): Boolean {
+        if (counter[0]++ > MAX_NODES || depth > MAX_DEPTH) return false
+        if (visit(node)) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (walk(child, depth + 1, counter, visit)) return true
+        }
+        return false
+    }
+
+    private companion object {
+        const val MAX_NODES = 1500
+        const val MAX_DEPTH = 40
+        const val MIN_TITLE_LENGTH = 20
+    }
+}

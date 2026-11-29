@@ -14,4 +14,5 @@ object Routes {
     const val FILES = "files"
     const val NETWORK = "network"
     const val SETTINGS = "settings"
+    const val CLOTHING = "clothing"
 }

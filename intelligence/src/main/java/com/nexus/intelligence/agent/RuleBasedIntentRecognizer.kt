@@ -83,18 +83,35 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         if (taskVerbs != null) return listOf(rule("tasks.open"))
         if (projectVerbs != null) return listOf(rule("projects.list"))
 
-        // 4. Funktionen, die erkannt, aber (noch) nicht verfügbar sind
-        if ("wetter" in set) {
-            return listOf(rule("weather.forecast", weatherParams(originalTokens, tokens)))
+        // 4. Kleiderschrank, Outfit, Wetter, Bild, Browser/Internet
+        val route = ROUTE.find(text)
+        val routeOrigin = route?.groupValues?.get(1)?.let { cleanup(it) }.orEmpty()
+        val routeDest = route?.groupValues?.get(2)?.let { cleanup(it) }.orEmpty()
+
+        if (set.any { it in WARDROBE_WORDS } && set.none { it in OUTFIT_WORDS }) {
+            return listOf(rule("clothing.list"))
         }
         if (set.any { it in OUTFIT_WORDS }) {
-            return listOf(rule("outfit.recommend"))
+            val w = weatherParams(originalTokens, tokens)
+            val dest = routeDest.ifBlank { w["location"].orEmpty() }
+            return listOf(rule("outfit.recommend", paramsOf("origin" to routeOrigin, "destination" to dest, "when" to w["when"].orEmpty())))
+        }
+        if ("wetter" in set) {
+            val w = weatherParams(originalTokens, tokens)
+            val loc = routeDest.ifBlank { w["location"].orEmpty() }
+            return listOf(rule("weather.forecast", paramsOf("location" to loc, "when" to w["when"].orEmpty())))
+        }
+        if (set.any { it in IMAGE_WORDS } && set.any { it in ANALYZE_WORDS }) {
+            return listOf(rule("vision.analyze"))
         }
         val webSearch = set.any { it in WEB_WORDS } ||
             (set.any { it in SEARCH_WORDS } && set.any { it in INTERNET_WORDS })
         if (webSearch) {
             val query = WEB_QUERY.find(text)?.groupValues?.get(1)?.let { cleanup(it) }.orEmpty()
             return listOf(rule("web.search", paramsOf("query" to query)))
+        }
+        if ("brave" in set && set.any { it in OPEN_WORDS }) {
+            return listOf(rule("browser.open"))
         }
 
         // 5. Gerät (mehrere Absichten möglich, in Reihenfolge der Nennung)
@@ -213,6 +230,13 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
 
         val WEB_WORDS = setOf("recherchiere", "recherchieren", "google", "internetsuche")
         val INTERNET_WORDS = setOf("internet", "web", "online")
+        val WARDROBE_WORDS = setOf("kleiderschrank", "garderobe")
+        val IMAGE_WORDS = setOf("bild", "bilder", "foto", "fotos")
+        val ANALYZE_WORDS = setOf("analysiere", "analysieren", "erkenne", "erkennen", "untersuche", "beschreibe")
+        val OPEN_WORDS = setOf("öffne", "öffnen", "starte", "starten", "oeffne")
+        val ROUTE = Regex(
+            """(?i)\bvon\s+(.+?)\s+nach\s+([^,.;!?]+?)(?=\s+(?:und|prüfe|pruefe|sag|stell|welche|was|wie|mit|um|am|morgen|heute|fahren|fahre|reisen|reise|gehen|fliegen)\b|[,.;!?]|$)"""
+        )
         val OUTFIT_WORDS = setOf(
             "kleidung", "kleidungskombination", "kleidungskombinationen", "outfit", "outfits", "anziehen", "klamotten"
         )

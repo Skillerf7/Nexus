@@ -13,8 +13,8 @@ android {
         applicationId = "com.nexus.app"
         minSdk = 33          // Android 13+ as specified
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.4.0-agent-core"
+        versionCode = 3
+        versionName = "0.5.0-lifecontext"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -66,6 +66,8 @@ dependencies {
     implementation(project(":intelligence"))
     implementation(project(":localai"))
     implementation(project(":network"))
+    implementation(project(":lifecontext"))
+    implementation(project(":browser"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

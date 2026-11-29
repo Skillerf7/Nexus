@@ -79,6 +79,10 @@ object PlanValidator {
                     errors.add("Schritt ${step.id} hängt von „$dep“ ab, das nicht davor liegt.")
                 }
             }
+            for (ref in StepReferences.referencedStepIds(step.call)) {
+                if (ref !in earlier) errors.add("Schritt ${step.id} verweist auf „$ref“, das nicht davor liegt.")
+                if (ref !in step.dependsOn) errors.add("Schritt ${step.id} verweist auf „$ref“, ohne davon abhängig zu sein.")
+            }
             val tool = registry.find(step.call.tool)
             if (tool == null) {
                 errors.add("Schritt ${step.id}: Tool „${step.call.tool}“ ist nicht registriert.")

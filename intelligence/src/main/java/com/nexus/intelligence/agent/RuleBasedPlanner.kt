@@ -13,7 +13,9 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
         val action: String,
         val description: String,
         val mapParams: (Map<String, String>) -> Map<String, String> = { it },
-        val dependsOn: List<String> = emptyList()
+        val dependsOn: List<String> = emptyList(),
+        /** Schritt wird nur geplant, wenn die Bedingung für die Absichts-Parameter gilt. */
+        val condition: (Map<String, String>) -> Boolean = { true }
     )
 
     internal class IntentTemplate(val goal: String, val steps: List<StepTemplate>)
@@ -39,7 +41,8 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
             }
 
             // Tool muss tatsächlich registriert sein
-            val missingTool = template.steps.firstOrNull { registry.findAction(it.tool, it.action) == null }
+            val activeSteps = template.steps.filter { it.condition(intent.params) }
+            val missingTool = activeSteps.firstOrNull { registry.findAction(it.tool, it.action) == null }
             if (missingTool != null) {
                 unsupportedReasons.add(
                     FUTURE_FEATURES[intent.name]
@@ -49,7 +52,7 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
             }
 
             // Fehlende Pflichtparameter -> Rückfrage
-            for (stepTemplate in template.steps) {
+            for (stepTemplate in activeSteps) {
                 val spec = registry.findAction(stepTemplate.tool, stepTemplate.action) ?: continue
                 val params = stepTemplate.mapParams(intent.params)
                 val missing = spec.params.firstOrNull { it.required && params[it.name].isNullOrBlank() }
@@ -66,7 +69,7 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
             }
 
             val prefix = "i$index."
-            for (stepTemplate in template.steps) {
+            for (stepTemplate in activeSteps) {
                 steps.add(
                     PlanStep(
                         id = prefix + stepTemplate.key,
@@ -74,10 +77,12 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
                         call = ToolCall(
                             tool = stepTemplate.tool,
                             action = stepTemplate.action,
+                            // "{{@schlüssel.wert}}" verweist auf einen Schritt derselben Absicht (Präfix wird ergänzt)
                             params = stepTemplate.mapParams(intent.params)
                                 .filterValues { it.isNotBlank() }
+                                .mapValues { (_, v) -> v.replace("{{@", "{{" + prefix) }
                         ),
-                        dependsOn = stepTemplate.dependsOn.map { prefix + it }
+                        dependsOn = stepTemplate.dependsOn.filter { dep -> activeSteps.any { it.key == dep } }.map { prefix + it }
                     )
                 )
             }
@@ -117,6 +122,56 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
             "tasks.add" to single(
                 "Aufgabe hinzufügen", "projects", "add_task", "Aufgabe zum Projekt hinzufügen"
             ),
+            "weather.forecast" to IntentTemplate(
+                goal = "Wetter abrufen",
+                steps = listOf(
+                    StepTemplate(
+                        key = "w", tool = "weather", action = "forecast", description = "Wetterdaten abrufen",
+                        mapParams = { mapOf("location" to (it["location"] ?: ""), "when" to (it["when"] ?: "")) }
+                    )
+                )
+            ),
+            "clothing.list" to single("Kleiderschrank anzeigen", "clothing", "list", "Kleiderschrank laden"),
+            "web.search" to single("Internetrecherche", "browser", "research", "Im Internet recherchieren (Brave)"),
+            "browser.open" to single("Brave öffnen", "browser", "open", "Brave öffnen"),
+            "outfit.recommend" to IntentTemplate(
+                goal = "Wetter prüfen und Outfit empfehlen",
+                steps = listOf(
+                    StepTemplate(
+                        key = "orig", tool = "weather", action = "forecast", description = "Wetter am Ausgangsort abrufen",
+                        mapParams = { mapOf("location" to (it["origin"] ?: ""), "when" to (it["when"] ?: "")) },
+                        condition = { !it["origin"].isNullOrBlank() }
+                    ),
+                    StepTemplate(
+                        key = "dest", tool = "weather", action = "forecast", description = "Wetter am Zielort abrufen",
+                        mapParams = { mapOf("location" to (it["destination"] ?: ""), "when" to (it["when"] ?: "")) }
+                    ),
+                    StepTemplate(
+                        key = "rec", tool = "clothing", action = "recommend",
+                        description = "Passende Kleidung aus dem Kleiderschrank auswählen",
+                        mapParams = { p ->
+                            val base = mutableMapOf(
+                                "feels_like_min" to "{{@dest.feels_like_min}}",
+                                "feels_like_max" to "{{@dest.feels_like_max}}",
+                                "wind_max_kmh" to "{{@dest.wind_max_kmh}}",
+                                "precip_prob_max" to "{{@dest.precip_prob_max}}",
+                                "precip_sum_mm" to "{{@dest.precip_sum_mm}}",
+                                "place" to "{{@dest.place}}"
+                            )
+                            if (!p["origin"].isNullOrBlank()) {
+                                base["orig_feels_like_min"] = "{{@orig.feels_like_min}}"
+                                base["orig_feels_like_max"] = "{{@orig.feels_like_max}}"
+                                base["orig_wind_max_kmh"] = "{{@orig.wind_max_kmh}}"
+                                base["orig_precip_prob_max"] = "{{@orig.precip_prob_max}}"
+                                base["orig_precip_sum_mm"] = "{{@orig.precip_sum_mm}}"
+                                base["orig_place"] = "{{@orig.place}}"
+                            }
+                            base
+                        },
+                        dependsOn = listOf("orig", "dest")
+                    )
+                )
+            ),
             "projects.create_with_task" to IntentTemplate(
                 goal = "Projekt mit Aufgabe anlegen",
                 steps = listOf(
@@ -137,9 +192,12 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
 
         /** Erkannte, aber noch nicht gebaute Funktionen (ehrliche Meldung statt Fake-Antwort). */
         val FUTURE_FEATURES: Map<String, String> = mapOf(
-            "weather.forecast" to "Wetterabfragen sind noch nicht eingebaut (geplant: Arbeitspaket E).",
-            "web.search" to "Die Internetrecherche über den Browser ist noch nicht eingebaut (geplant: Arbeitspaket D).",
-            "outfit.recommend" to "Die Kleidungsempfehlung ist noch nicht eingebaut (geplant: Arbeitspaket F)."
+            "weather.forecast" to "Das Wetter-Modul ist in dieser Installation nicht aktiv.",
+            "web.search" to "Das Browser-Modul ist in dieser Installation nicht aktiv.",
+            "outfit.recommend" to "Das Kleiderschrank- oder Wetter-Modul ist in dieser Installation nicht aktiv.",
+            "clothing.list" to "Das Kleiderschrank-Modul ist in dieser Installation nicht aktiv.",
+            "browser.open" to "Das Browser-Modul ist in dieser Installation nicht aktiv.",
+            "vision.analyze" to "Foto analysieren: Hänge ein Bild über die Büroklammer neben dem Eingabefeld an, dann analysiere ich es lokal auf dem Gerät."
         )
 
         fun single(goal: String, tool: String, action: String, description: String) = IntentTemplate(

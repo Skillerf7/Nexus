@@ -27,6 +27,8 @@ dependencies {
     implementation(project(":device"))
     implementation(project(":knowledge"))
     implementation(project(":projects"))
+    implementation(project(":lifecontext"))
+    implementation(project(":browser"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.timber)
 

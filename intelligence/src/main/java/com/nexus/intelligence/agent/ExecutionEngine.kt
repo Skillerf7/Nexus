@@ -4,6 +4,7 @@ import com.nexus.core.logging.NexusLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class StepState { PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, CANCELLED }
 
@@ -93,7 +94,7 @@ class ExecutionEngine(
                 outcomes[step.id] = StepOutcome(step, StepState.RUNNING, startedAt = startedAt)
                 safeNotify { listener?.onStepStarted(step) }
 
-                val result = runStep(step, confirmation)
+                val result = runStep(step, confirmation, outcomes)
                 val state = if (result is ToolResult.Success) StepState.SUCCEEDED else StepState.FAILED
                 val outcome = StepOutcome(step, state, result, startedAt, clock())
                 outcomes[step.id] = outcome
@@ -121,8 +122,16 @@ class ExecutionEngine(
         return report
     }
 
-    private suspend fun runStep(step: PlanStep, confirmation: ConfirmationHandler?): ToolResult {
-        return when (val routed = router.route(step.call)) {
+    private suspend fun runStep(
+        step: PlanStep,
+        confirmation: ConfirmationHandler?,
+        outcomes: Map<String, StepOutcome>
+    ): ToolResult {
+        val resolved = when (val r = StepReferences.resolve(step.call, outcomes)) {
+            is StepReferences.Resolved -> r.call
+            is StepReferences.Unresolvable -> return ToolResult.Failure(FailureKind.INVALID_PARAMS, r.message)
+        }
+        return when (val routed = router.route(resolved)) {
             is RouteResult.Rejected -> routed.failure
             is RouteResult.Routed -> {
                 if (routed.spec.risk == ActionRisk.DESTRUCTIVE) {
@@ -134,7 +143,12 @@ class ExecutionEngine(
                         )
                     }
                 }
-                router.execute(routed)
+                val timeoutMs = routed.spec.timeoutMs
+                val result = withTimeoutOrNull(timeoutMs) { router.execute(routed) }
+                result ?: ToolResult.Failure(
+                    FailureKind.EXECUTION_ERROR,
+                    "„${step.description}“ hat nicht rechtzeitig geantwortet (Zeitlimit ${timeoutMs / 1000} s)."
+                )
             }
         }
     }
@@ -157,5 +171,50 @@ class ExecutionEngine(
         } catch (e: Exception) {
             NexusLogger.w("Execution-Listener-Fehler: ${e.message}")
         }
+    }
+}
+
+/**
+ * Datenfluss zwischen Plan-Schritten. Ein Parameterwert darf Platzhalter der Form
+ * `{{schrittId.schlüssel}}` enthalten. Sie werden aus [ToolResult.Success.data] eines früheren,
+ * erfolgreichen Schritts ersetzt. Fehlt der Wert, wird der Schritt NICHT mit leerem Wert ausgeführt.
+ */
+object StepReferences {
+
+    sealed interface Resolution
+    data class Resolved(val call: ToolCall) : Resolution
+    data class Unresolvable(val message: String) : Resolution
+
+    private val PLACEHOLDER = Regex("""\{\{\s*([^{}\s]+)\.([^.{}\s]+)\s*}}""")
+
+    /** Ids der Schritte, auf die die Parameter dieses Aufrufs verweisen. */
+    fun referencedStepIds(call: ToolCall): Set<String> =
+        call.params.values.flatMap { v -> PLACEHOLDER.findAll(v).map { it.groupValues[1] }.toList() }.toSet()
+
+    fun hasReferences(call: ToolCall): Boolean = call.params.values.any { PLACEHOLDER.containsMatchIn(it) }
+
+    fun resolve(call: ToolCall, outcomes: Map<String, StepOutcome>): Resolution {
+        if (!hasReferences(call)) return Resolved(call)
+        val resolved = LinkedHashMap<String, String>()
+        for ((name, value) in call.params) {
+            var missing: String? = null
+            val replaced = PLACEHOLDER.replace(value) { m ->
+                val stepId = m.groupValues[1]
+                val key = m.groupValues[2]
+                val data = (outcomes[stepId]?.result as? ToolResult.Success)?.data
+                val found = data?.get(key)
+                if (found == null) {
+                    missing = "{{$stepId.$key}}"
+                    ""
+                } else {
+                    found
+                }
+            }
+            if (missing != null) {
+                return Unresolvable("Der Wert $missing aus einem früheren Schritt liegt nicht vor.")
+            }
+            resolved[name] = replaced
+        }
+        return Resolved(call.copy(params = resolved))
     }
 }

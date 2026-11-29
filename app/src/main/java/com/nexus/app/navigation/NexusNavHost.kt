@@ -50,7 +50,7 @@ private val bottomNavItems = listOf(
 )
 
 @Composable
-fun NexusNavHost() {
+fun NexusNavHost(startRoute: String = Routes.DASHBOARD, assistantAutoListen: Boolean = false) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
@@ -93,7 +93,7 @@ fun NexusNavHost() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.DASHBOARD,
+            startDestination = startRoute,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Routes.DASHBOARD) {
@@ -104,7 +104,7 @@ fun NexusNavHost() {
                 )
             }
             composable(Routes.ASSISTANT) {
-                com.nexus.app.ui.assistant.AssistantScreen()
+                com.nexus.app.ui.assistant.AssistantScreen(autoListen = assistantAutoListen)
             }
             composable(Routes.DEVICE) {
                 com.nexus.app.ui.device.DeviceScreen()
@@ -126,6 +126,9 @@ fun NexusNavHost() {
                     title = "File Intelligence",
                     subtitle = "Dateiindex, Duplikate, Analyse\nWird in Phase 7 implementiert."
                 )
+            }
+            composable(Routes.CLOTHING) {
+                com.nexus.app.ui.clothing.ClothingScreen()
             }
             composable(Routes.NETWORK) {
                 com.nexus.app.ui.network.NetworkScreen()

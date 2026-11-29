@@ -67,7 +67,7 @@ class PlannerTest {
     @Test fun future_feature_is_reported_as_unsupported_not_faked() = runTest {
         val result = planner.plan(listOf(intent("weather.forecast", "location" to "Köln")), ctx)
         assertTrue(result is PlanningResult.Unsupported)
-        assertTrue((result as PlanningResult.Unsupported).reason.contains("Arbeitspaket E"))
+        assertTrue((result as PlanningResult.Unsupported).reason.contains("nicht aktiv"))
     }
 
     @Test fun supported_part_is_planned_and_unsupported_part_becomes_warning() = runTest {

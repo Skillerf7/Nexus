@@ -1,6 +1,23 @@
 package com.nexus.app.ui.settings
 
+import android.Manifest
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.nexus.app.NexusApplication
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +50,19 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
 
     val darkTheme by repo.darkTheme.collectAsState(initial = true)
+    val app = remember { context.applicationContext as NexusApplication }
+    val briefingEnabled by repo.briefingEnabled.collectAsState(initial = false)
+    val briefingHour by repo.briefingHour.collectAsState(initial = 7)
+    val briefingLocation by repo.briefingLocation.collectAsState(initial = "")
+    val speakReplies by repo.speakReplies.collectAsState(initial = false)
+    var locationDraft by remember { mutableStateOf("") }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var showAccessibilityInfo by remember { mutableStateOf(false) }
+    LaunchedEffect(briefingLocation) { locationDraft = briefingLocation }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshTick++ }
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refreshTick++ }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refreshTick++ }
 
     Column(
         modifier = Modifier
@@ -68,7 +98,9 @@ fun SettingsScreen() {
 
         SettingsSection(title = "KI & Modelle") {
             Text(
-                text = "Lokale KI-Modelle werden in Phase 4 verwaltet.\nAktuell ist kein Modell geladen.",
+                text = "Ein lokales Sprachmodell (Chat-KI) ist noch nicht eingebunden – NEXUS arbeitet regelbasiert.\n" +
+                    "Die Foto-Analyse läuft bereits lokal (Objekterkennung + Farbanalyse, ohne Cloud).\n" +
+                    "Externe KI-Dienste sind nicht eingebunden und standardmäßig aus. Es entstehen keine API-Kosten.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp)
@@ -77,9 +109,84 @@ fun SettingsScreen() {
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        SettingsSection(title = "Berechtigungen – was NEXUS gerade darf") {
+            // refreshTick sorgt dafür, dass der Status nach Rückkehr aus den Systemeinstellungen neu gelesen wird
+            val statuses = remember(refreshTick) { app.permissions.list("com.nexus.browser.NexusAccessibilityService") }
+            statuses.forEach { st ->
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = (if (st.granted) "● AN  " else "○ AUS  ") + st.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(onClick = {
+                            when (st.id) {
+                                "microphone" -> if (st.granted) context.startActivity(appSettingsIntent(context)) else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                "location" -> if (st.granted) context.startActivity(appSettingsIntent(context)) else locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                "accessibility" -> showAccessibilityInfo = true
+                                "assistant" -> context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }) { Text(if (st.granted) "Verwalten" else "Aktivieren") }
+                    }
+                    Text(st.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                "Aufruf über Seitentaste/Geste: Wähle NEXUS unter „Digitaler Assistent“. Welche Geste das auslöst, legt One UI fest " +
+                    "(auf Samsung meist: Einstellungen → Erweiterte Funktionen → Seitentaste). Ein Aktivierungswort wie „Hey NEXUS“ ist noch nicht eingebaut.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsSection(title = "Wetterbegrüßung") {
+            SettingsSwitchRow(
+                title = "Beim ersten Öffnen des Assistants täglich begrüßen",
+                subtitle = "Standardmäßig aus. Kein Hintergrunddienst – nur beim App-Start, einmal pro Tag.",
+                checked = briefingEnabled,
+                onCheckedChange = { enabled -> scope.launch { repo.setBriefingEnabled(enabled) } }
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Text("Frühestens ab ${briefingHour} Uhr", modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { scope.launch { repo.setBriefingHour((briefingHour + 23) % 24) } }) { Text("−") }
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                OutlinedButton(onClick = { scope.launch { repo.setBriefingHour((briefingHour + 1) % 24) } }) { Text("+") }
+            }
+            OutlinedTextField(
+                value = locationDraft,
+                onValueChange = { locationDraft = it },
+                label = { Text("Ort (leer = gespeicherter Standardort)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+            TextButton(onClick = { scope.launch { repo.setBriefingLocation(locationDraft) } }) { Text("Ort übernehmen") }
+            Text(
+                "Wetterdaten: Open-Meteo.com (kostenlos, ohne Konto). Dabei wird nur der Ortsname bzw. die Koordinate übertragen.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsSection(title = "Sprachausgabe") {
+            SettingsSwitchRow(
+                title = "Antworten vorlesen",
+                subtitle = "Nutzt die Sprachausgabe von Android. Standardmäßig aus.",
+                checked = speakReplies,
+                onCheckedChange = { enabled -> scope.launch { repo.setSpeakReplies(enabled) } }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         SettingsSection(title = "Datenschutz") {
             Text(
                 text = "• Alle Daten bleiben lokal auf dem Gerät\n" +
+                        "• Fotos werden nie an externe Dienste gesendet\n" +
                         "• Keine automatische Cloud-KI\n" +
                         "• Keine versteckte Telemetrie\n" +
                         "• Export und Löschung jederzeit möglich (folgt)",
@@ -93,7 +200,7 @@ fun SettingsScreen() {
 
         SettingsSection(title = "Über NEXUS") {
             Text(
-                text = "Version 0.2.0 – Foundation + Device\n" +
+                text = "Version 0.5.0 – LifeContext, Kleiderschrank, Browser-Agent\n" +
                         "Zielgerät: Samsung Galaxy S22+\n" +
                         "Architektur: Modular, offline-first",
                 style = MaterialTheme.typography.bodyMedium,
@@ -102,7 +209,35 @@ fun SettingsScreen() {
             )
         }
     }
+
+    if (showAccessibilityInfo) {
+        AlertDialog(
+            onDismissRequest = { showAccessibilityInfo = false },
+            title = { Text("Browser-Steuerung aktivieren?") },
+            text = {
+                Text(
+                    "Damit NEXUS Brave sichtbar lesen und Suchergebnisse öffnen kann, brauchst du die Bedienungshilfe " +
+                        "„NEXUS Browser-Steuerung“. Sie ist auf Brave beschränkt, liest keine Passwörter, umgeht keine " +
+                        "Captchas oder Anmeldungen und tut nichts im Hintergrund. Du schaltest sie unter Einstellungen → " +
+                        "Bedienungshilfen → Installierte Apps selbst ein und kannst sie dort jederzeit ausschalten. " +
+                        "Falls Android die Option ausgraut („Eingeschränkte Einstellung“): App-Info von NEXUS → ⋮ → " +
+                        "Eingeschränkte Einstellungen zulassen."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAccessibilityInfo = false
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Einstellungen öffnen") }
+            },
+            dismissButton = { TextButton(onClick = { showAccessibilityInfo = false }) { Text("Abbrechen") } }
+        )
+    }
 }
+
+private fun appSettingsIntent(context: android.content.Context) =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 @Composable
 private fun SettingsSection(

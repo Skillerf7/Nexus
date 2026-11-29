@@ -132,6 +132,9 @@ fun DashboardScreen(onNavigate: (String) -> Unit = {}) {
             OutlinedButton(onClick = { onNavigate(Routes.NETWORK) }, modifier = Modifier.weight(1f)) {
                 Text("Network Lab")
             }
+            OutlinedButton(onClick = { onNavigate(Routes.CLOTHING) }, modifier = Modifier.weight(1f)) {
+                Text("Kleiderschrank")
+            }
         }
 
         // Open Tasks

@@ -65,5 +65,91 @@ object NexusMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_2_3)
+    /**
+     * v3 -> v4: LifeContext (Orte, Wetter-Cache), Kleiderschrank (Items, Bilder) und
+     * Rechercheprotokoll. Rein additiv – bestehende Tabellen und Daten bleiben unverändert.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `saved_locations` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`latitude` REAL NOT NULL, " +
+                    "`longitude` REAL NOT NULL, " +
+                    "`country` TEXT, " +
+                    "`role` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_locations_name` ON `saved_locations` (`name`)")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `weather_snapshots` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`locationName` TEXT NOT NULL, " +
+                    "`latitude` REAL NOT NULL, " +
+                    "`longitude` REAL NOT NULL, " +
+                    "`fetchedAt` INTEGER NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`summary` TEXT NOT NULL, " +
+                    "`payloadJson` TEXT NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_weather_snapshots_locationName` ON `weather_snapshots` (`locationName`)"
+            )
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `clothing_items` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`category` TEXT NOT NULL, " +
+                    "`description` TEXT NOT NULL, " +
+                    "`material` TEXT, " +
+                    "`warmth` INTEGER NOT NULL, " +
+                    "`windproof` TEXT NOT NULL, " +
+                    "`waterproof` TEXT NOT NULL, " +
+                    "`notes` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_clothing_items_category` ON `clothing_items` (`category`)")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `clothing_images` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`itemId` INTEGER NOT NULL, " +
+                    "`path` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`dominantColors` TEXT NOT NULL, " +
+                    "`labels` TEXT NOT NULL, " +
+                    "`isPrimary` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`itemId`) REFERENCES `clothing_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_clothing_images_itemId` ON `clothing_images` (`itemId`)")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `research_sessions` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`query` TEXT NOT NULL, " +
+                    "`status` TEXT NOT NULL, " +
+                    "`summary` TEXT, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`finishedAt` INTEGER)"
+            )
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `research_sources` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`sessionId` INTEGER NOT NULL, " +
+                    "`title` TEXT NOT NULL, " +
+                    "`url` TEXT, " +
+                    "`excerpt` TEXT NOT NULL, " +
+                    "`capturedAt` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`sessionId`) REFERENCES `research_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_research_sources_sessionId` ON `research_sources` (`sessionId`)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4)
 }
