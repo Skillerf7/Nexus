@@ -70,6 +70,7 @@ class NexusApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
 
         // Logger initialisieren (BuildConfig.DEBUG wird vom AGP generiert)
         val isDebug = try {

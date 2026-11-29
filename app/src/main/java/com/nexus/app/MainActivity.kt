@@ -1,7 +1,17 @@
 package com.nexus.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.sp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,7 +36,36 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings = remember { SettingsRepository(applicationContext) }
             val darkTheme by settings.darkTheme.collectAsState(initial = true)
+            var crashText by remember { mutableStateOf(CrashReporter.read(applicationContext)) }
             NexusTheme(darkTheme = darkTheme) {
+                crashText?.let { text ->
+                    AlertDialog(
+                        onDismissRequest = {
+                            CrashReporter.clear(applicationContext)
+                            crashText = null
+                        },
+                        title = { Text("Letzter Absturz") },
+                        text = {
+                            Text(
+                                text.take(3000),
+                                fontSize = 10.sp,
+                                modifier = Modifier.verticalScroll(rememberScrollState())
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val cm = getSystemService(ClipboardManager::class.java)
+                                cm.setPrimaryClip(ClipData.newPlainText("NEXUS Absturz", text))
+                            }) { Text("Kopieren") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                CrashReporter.clear(applicationContext)
+                                crashText = null
+                            }) { Text("Schließen") }
+                        }
+                    )
+                }
                 Surface(modifier = Modifier.fillMaxSize()) {
                     NexusNavHost(
                         startRoute = if (assistLaunch) Routes.ASSISTANT else Routes.DASHBOARD,
