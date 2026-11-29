@@ -185,7 +185,7 @@ object StepReferences {
     data class Resolved(val call: ToolCall) : Resolution
     data class Unresolvable(val message: String) : Resolution
 
-    private val PLACEHOLDER = Regex("""\{\{\s*([^{}\s]+)\.([^.{}\s]+)\s*}}""")
+    private val PLACEHOLDER = Regex("""\{\{\s*([^{}\s]+)\.([^.{}\s]+)\s*\}\}""")
 
     /** Ids der Schritte, auf die die Parameter dieses Aufrufs verweisen. */
     fun referencedStepIds(call: ToolCall): Set<String> =
