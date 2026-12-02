@@ -27,7 +27,9 @@ interface LocalAiEngine {
         val prompt: String,
         val maxTokens: Int = 512,
         val temperature: Float = 0.7f,
-        val stopSequences: List<String> = emptyList()
+        val stopSequences: List<String> = emptyList(),
+        /** Optionale Systemanweisung; wird über das Chat-Template des Modells eingebaut. */
+        val system: String? = null
     )
 
     data class GenerationChunk(

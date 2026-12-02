@@ -107,8 +107,16 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         val webSearch = set.any { it in WEB_WORDS } ||
             (set.any { it in SEARCH_WORDS } && set.any { it in INTERNET_WORDS })
         if (webSearch) {
-            val query = WEB_QUERY.find(text)?.groupValues?.get(1)?.let { cleanup(it) }.orEmpty()
+            // Ohne „nach/über …“ („Recherchiere aktuelle Entwicklungen in der KI“) wird der ganze Satz übergeben;
+            // der QueryPlanner im Browser-Modul entfernt Füllwörter.
+            val query = WEB_QUERY.find(text)?.groupValues?.get(1)?.let { cleanup(it) }.orEmpty().ifBlank { text }
             return listOf(rule("web.search", paramsOf("query" to query)))
+        }
+        // Aktuelle Nachrichten-/Politikfragen („Was ist aktuell politisch los?“) sind Internetrecherche.
+        val newsTopic = set.any { it.startsWith("politi") || it in NEWS_WORDS }
+        val newsAsk = set.any { it in NEWS_ASK_WORDS }
+        if (newsTopic && newsAsk) {
+            return listOf(rule("web.search", paramsOf("query" to text)))
         }
         if ("brave" in set && set.any { it in OPEN_WORDS }) {
             return listOf(rule("browser.open"))
@@ -230,6 +238,10 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
 
         val WEB_WORDS = setOf("recherchiere", "recherchieren", "google", "internetsuche")
         val INTERNET_WORDS = setOf("internet", "web", "online")
+        val NEWS_WORDS = setOf("nachrichten", "news", "neuigkeiten", "schlagzeilen")
+        val NEWS_ASK_WORDS = setOf(
+            "aktuell", "aktuelle", "aktuellen", "aktuelles", "neues", "neuste", "neueste", "heute", "passiert", "los"
+        )
         val WARDROBE_WORDS = setOf("kleiderschrank", "garderobe")
         val IMAGE_WORDS = setOf("bild", "bilder", "foto", "fotos")
         val ANALYZE_WORDS = setOf("analysiere", "analysieren", "erkenne", "erkennen", "untersuche", "beschreibe")

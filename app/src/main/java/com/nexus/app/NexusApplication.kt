@@ -25,6 +25,7 @@ import com.nexus.device.DeviceInfoProvider
 import com.nexus.intelligence.agent.AgentCore
 import com.nexus.intelligence.agent.CompositeIntentRecognizer
 import com.nexus.intelligence.agent.ExecutionEngine
+import com.nexus.intelligence.agent.LocalModelIntentRecognizer
 import com.nexus.intelligence.agent.PersistentAgentMemory
 import com.nexus.intelligence.agent.RuleBasedIntentRecognizer
 import com.nexus.intelligence.agent.RuleBasedPlanner
@@ -36,7 +37,18 @@ import com.nexus.intelligence.tools.HelpTool
 import com.nexus.intelligence.tools.NotesTool
 import com.nexus.intelligence.tools.ProjectsTool
 import com.nexus.knowledge.NoteRepository
-import com.nexus.localai.NoOpLocalAiEngine
+import com.nexus.localai.model.AppStorageModelFileProvider
+import com.nexus.localai.model.ModelRegistry
+import com.nexus.localai.model.SafModelSource
+import com.nexus.localai.model.SharedPrefsStore
+import com.nexus.localai.runtime.ActivityManagerMemoryProbe
+import com.nexus.localai.runtime.EngineSettings
+import com.nexus.localai.runtime.JniLlama
+import com.nexus.localai.runtime.LlamaCppEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.nexus.projects.ProjectRepository
 import timber.log.Timber
 
@@ -67,6 +79,34 @@ class NexusApplication : Application() {
         private set
     lateinit var settings: SettingsRepository
         private set
+
+    /** Modellordner (SAF), gefundene GGUF-Modelle, aktives Modell. */
+    lateinit var modelRegistry: ModelRegistry
+        private set
+
+    /** Lokale KI (llama.cpp via JNI). Meldet ehrlich „kein Backend“, wenn die Runtime nicht gebaut wurde. */
+    lateinit var localAi: LlamaCppEngine
+        private set
+
+    private lateinit var aiStore: SharedPrefsStore
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    fun engineSettings(): EngineSettings = EngineSettings(
+        contextTokens = aiStore.getString("engine_ctx")?.toIntOrNull() ?: EngineSettings.DEFAULT_CONTEXT,
+        threads = aiStore.getString("engine_threads")?.toIntOrNull()
+            ?: minOf(EngineSettings.DEFAULT_THREADS, Runtime.getRuntime().availableProcessors())
+    ).clamped()
+
+    fun setContextTokens(value: Int) = aiStore.putString("engine_ctx", value.coerceIn(512, 8192).toString())
+    fun setThreads(value: Int) = aiStore.putString("engine_threads", value.coerceIn(1, 8).toString())
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Bei echtem Speichermangel das Modell freigeben (die Auswahl bleibt erhalten).
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL && ::localAi.isInitialized) {
+            appScope.launch { localAi.unloadForMemoryPressure() }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -113,7 +153,24 @@ class NexusApplication : Application() {
 
         // Browser-Agent (Brave, sichtbar). Lesen der Seiten nur mit aktivierter Bedienungshilfe.
         liveActions = LiveActionTracker()
-        val localAi = NoOpLocalAiEngine()
+        aiStore = SharedPrefsStore(this)
+        modelRegistry = ModelRegistry(aiStore, { SafModelSource.create(this, it) })
+        localAi = LlamaCppEngine(
+            native = JniLlama,
+            registry = modelRegistry,
+            files = AppStorageModelFileProvider(
+                dir = java.io.File(filesDir, "models"),
+                open = { uri -> contentResolver.openInputStream(android.net.Uri.parse(uri)) },
+                freeBytes = { filesDir.usableSpace }
+            ),
+            memory = ActivityManagerMemoryProbe(this),
+            settings = { engineSettings() }
+        )
+        // Optional: aktives Modell beim Start laden (standardmäßig aus).
+        modelRegistry.state.value.let { st ->
+            val id = st.activeModelId
+            if (st.autoload && id != null) appScope.launch { localAi.loadModel(id) }
+        }
         val launcher = BraveLauncher(this)
         registry.register(
             BrowserTool(
@@ -127,13 +184,13 @@ class NexusApplication : Application() {
 
         val taskDao = database.agentTaskDao()
         return AgentCore(
-            recognizer = CompositeIntentRecognizer(listOf(RuleBasedIntentRecognizer())),
+            // Regeln zuerst; das lokale Modell wird nur gefragt, wenn die Regeln nichts erkennen und ein Modell wirklich bereit ist.
+            recognizer = CompositeIntentRecognizer(listOf(RuleBasedIntentRecognizer(), LocalModelIntentRecognizer(localAi))),
             planner = RuleBasedPlanner(registry),
             engine = ExecutionEngine(ToolRouter(registry)),
             registry = registry,
             memory = PersistentAgentMemory(database.conversationDao()),
-            // Ehrlich: NoOp-Engine meldet "kein Backend". Echte lokale KI folgt separat.
-            localAi = NoOpLocalAiEngine(),
+            localAi = localAi,
             recorderFactory = { RoomExecutionRecorder(taskDao) }
         )
     }

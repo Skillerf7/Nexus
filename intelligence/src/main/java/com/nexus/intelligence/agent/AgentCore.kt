@@ -101,7 +101,7 @@ class AgentCore(
             intents = recognizer.recognize(input, context)
         }
 
-        if (intents.isEmpty()) return notUnderstood()
+        if (intents.isEmpty()) return notUnderstood(input, context)
 
         val planning = try {
             planner.plan(intents, context)
@@ -159,14 +159,40 @@ class AgentCore(
         )
     }
 
-    private suspend fun notUnderstood(): AgentResponse {
+    /**
+     * Keine Regel und kein Intent passt. Ist ein lokales Modell wirklich bereit, antwortet es – klar als Modellantwort
+     * gekennzeichnet (kann falsch sein, hat keinen Internetzugriff). Sonst die ehrliche „nicht verstanden“-Antwort.
+     */
+    private suspend fun notUnderstood(input: String, context: AgentContext): AgentResponse {
+        val ready = try { localAi?.status() as? LocalAiEngine.EngineStatus.Ready } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (localAi != null && ready != null) {
+            val history = context.recentTurns.takeLast(6).joinToString("\n") {
+                (if (it.role == TurnRole.USER) "Nutzer: " else "NEXUS: ") + it.text.take(300)
+            }
+            val prompt = (if (history.isNotBlank()) "Bisheriges Gespräch:\n$history\n\n" else "") + "Nutzer: $input"
+            val answer = LocalModelText.collect(
+                localAi,
+                LocalAiEngine.GenerationRequest(prompt, maxTokens = 300, temperature = 0.4f, system = MODEL_SYSTEM_PROMPT),
+                timeoutMs = 120_000
+            )
+            if (!answer.isNullOrBlank()) {
+                return AgentResponse(
+                    "Antwort des lokalen Modells „${ready.model.name}“ (kann Fehler enthalten, kein Internetzugriff):\n\n$answer",
+                    AgentResponse.Kind.ANSWER
+                )
+            }
+        }
+        return notUnderstoodPlain()
+    }
+
+    private suspend fun notUnderstoodPlain(): AgentResponse {
         val aiLine = try {
             when (val status = localAi?.status()) {
                 null -> ""
                 is LocalAiEngine.EngineStatus.NoBackend -> "Die lokale KI ist noch nicht verfügbar: ${status.reason}."
                 LocalAiEngine.EngineStatus.NoModelLoaded -> "Es ist kein lokales KI-Modell geladen."
                 is LocalAiEngine.EngineStatus.Ready ->
-                    "Ein lokales Modell ist geladen, wird von diesem Agenten aber noch nicht zur Auswertung benutzt."
+                    "Ein lokales Modell ist geladen, hat aber keine brauchbare Antwort geliefert."
                 is LocalAiEngine.EngineStatus.Failed -> "Die lokale KI meldet einen Fehler: ${status.reason}."
             }
         } catch (e: CancellationException) {
@@ -185,6 +211,9 @@ class AgentCore(
     }
 
     private companion object {
+        const val MODEL_SYSTEM_PROMPT =
+            "Du bist NEXUS, ein lokaler Assistent auf dem Smartphone. Antworte knapp und auf Deutsch. " +
+                "Du hast hier keinen Zugriff auf das Internet oder auf Gerätedaten. Wenn du etwas nicht sicher weißt, sag das offen."
         val CANCEL_WORDS = setOf("abbrechen", "abbruch", "stopp", "stop", "vergiss es", "lass es", "egal", "nein")
     }
 }

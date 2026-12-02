@@ -97,13 +97,12 @@ fun SettingsScreen() {
         Spacer(modifier = Modifier.height(16.dp))
 
         SettingsSection(title = "KI & Modelle") {
+            AiModelsSection(app)
             Text(
-                text = "Ein lokales Sprachmodell (Chat-KI) ist noch nicht eingebunden – NEXUS arbeitet regelbasiert.\n" +
-                    "Die Foto-Analyse läuft bereits lokal (Objekterkennung + Farbanalyse, ohne Cloud).\n" +
-                    "Externe KI-Dienste sind nicht eingebunden und standardmäßig aus. Es entstehen keine API-Kosten.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp)
+                text = "Die Foto-Analyse läuft lokal (Objekterkennung + Farbanalyse, ohne Cloud). " +
+                    "Externe KI-Dienste sind nicht eingebunden. Es entstehen keine API-Kosten.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 

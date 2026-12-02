@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      native:
+        description: 'Native llama.cpp-Runtime mitbauen (false = APK ohne lokale KI-Runtime, falls der native Build scheitert)'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -18,7 +23,10 @@ jobs:
   build:
     name: assembleDebug
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      # Push/PR: immer mit nativer Runtime. Manuell startbar mit native=false.
+      GRADLE_NATIVE_ARG: -PnexusNative=${{ github.event_name == 'workflow_dispatch' && inputs.native || 'true' }}
 
     steps:
       - name: Checkout
@@ -33,7 +41,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;34.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0 ndk;27.0.12077973 cmake;3.22.1'
 
       # Sicherheitscheck: nur sinnvoll, wenn das Wrapper-JAR eingecheckt ist.
       - name: Validate Gradle wrapper
@@ -62,10 +70,17 @@ jobs:
           ./gradlew --version
 
       - name: Resolve dependencies
-        run: ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath
+        run: ./gradlew --no-daemon $GRADLE_NATIVE_ARG :app:dependencies --configuration debugRuntimeClasspath
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew $GRADLE_NATIVE_ARG :app:assembleDebug --stacktrace
+
+      # Beleg, dass die native Runtime wirklich im APK steckt (nur bei nativem Build).
+      - name: Check native library in APK
+        if: ${{ env.GRADLE_NATIVE_ARG == '-PnexusNative=true' }}
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/arm64-v8a/libnexus_llama.so' \
+            || { echo "libnexus_llama.so fehlt im APK"; exit 1; }
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -76,15 +91,18 @@ jobs:
 
       # Unit-Tests des Agent Core (Intent Recognition, Planner, Tool Router, Execution Engine).
       # Laufen nach dem APK-Build, damit ein Testfehler das APK nicht verhindert, den Job aber rot macht.
-      - name: Run unit tests (intelligence)
-        run: ./gradlew :intelligence:testDebugUnitTest :lifecontext:testDebugUnitTest :browser:testDebugUnitTest --stacktrace
+      - name: Run unit tests (intelligence, browser, localai)
+        run: ./gradlew $GRADLE_NATIVE_ARG :intelligence:testDebugUnitTest :lifecontext:testDebugUnitTest :browser:testDebugUnitTest :localai:testDebugUnitTest --stacktrace
 
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: NEXUS-unit-test-results
-          path: intelligence/build/test-results/
+          path: |
+            intelligence/build/test-results/
+            browser/build/test-results/
+            localai/build/test-results/
           if-no-files-found: ignore
 
       # automation, files und plugins sind (noch) keine Abhängigkeit von :app

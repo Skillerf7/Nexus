@@ -136,6 +136,22 @@ class RuleBasedIntentRecognizerTest {
         assertEquals("lokalen KI-Modellen", intent.params["query"])
     }
 
+    @Test fun political_news_question_is_web_research_with_the_full_question() {
+        val intent = recognizer.recognizeText("Was ist aktuell politisch los?").single()
+        assertEquals("web.search", intent.name)
+        assertEquals("Was ist aktuell politisch los?", intent.params["query"])
+    }
+
+    @Test fun research_without_nach_passes_the_whole_sentence() {
+        val intent = recognizer.recognizeText("Recherchiere aktuelle Entwicklungen in der KI.").single()
+        assertEquals("web.search", intent.name)
+        assertEquals("Recherchiere aktuelle Entwicklungen in der KI.", intent.params["query"])
+    }
+
+    @Test fun weather_with_aktuell_is_still_weather() {
+        assertEquals("weather.forecast", recognizer.recognizeText("Wie ist das Wetter aktuell in Hamm?").single().name)
+    }
+
     @Test fun help() {
         assertEquals(listOf("agent.help"), names("Hilfe"))
         assertEquals(listOf("agent.help"), names("Was kannst du?"))

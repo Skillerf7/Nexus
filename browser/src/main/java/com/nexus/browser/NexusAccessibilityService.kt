@@ -60,7 +60,9 @@ class AccessibilityBrowserDriver : BrowserDriver {
         val root = AccessibilityBridge.braveRoot() ?: return emptyList()
         val out = LinkedHashSet<String>()
         walk(root, 0, intArrayOf(0)) { node ->
-            if (node.isVisibleToUser && !node.isPassword) labelOf(node)?.let { out.add(it) }
+            if (node.isVisibleToUser && !node.isPassword && !isBrowserChrome(node)) {
+                labelOf(node)?.takeIf { !ResultRelevance.looksLikeBrowserUi(it) }?.let { out.add(it) }
+            }
             false
         }
         return out.toList()
@@ -77,8 +79,10 @@ class AccessibilityBrowserDriver : BrowserDriver {
         val out = LinkedHashSet<String>()
         walk(root, 0, intArrayOf(0)) { node ->
             val id = node.viewIdResourceName.orEmpty()
-            if (node.isVisibleToUser && node.isClickable && !node.isPassword && !id.contains("toolbar") && !id.contains("url_bar")) {
-                labelOf(node)?.takeIf { it.length >= MIN_TITLE_LENGTH }?.let { out.add(it) }
+            if (node.isVisibleToUser && node.isClickable && !node.isPassword && !isBrowserChrome(node) &&
+                !id.contains("toolbar") && !id.contains("url_bar")
+            ) {
+                labelOf(node)?.takeIf { it.length >= MIN_TITLE_LENGTH && !ResultRelevance.looksLikeBrowserUi(it) }?.let { out.add(it) }
             }
             false
         }
@@ -108,6 +112,10 @@ class AccessibilityBrowserDriver : BrowserDriver {
     }
 
     override fun goBack(): Boolean = AccessibilityBridge.back()
+
+    /** Native Brave-Oberfläche (Ids wie „com.brave.browser:id/…“); Webinhalt hat in der Regel keine solche Id. */
+    private fun isBrowserChrome(node: AccessibilityNodeInfo): Boolean =
+        node.viewIdResourceName?.startsWith("${BraveLauncher.BRAVE_PACKAGE}:id/") == true
 
     private fun labelOf(node: AccessibilityNodeInfo): String? =
         (node.text?.toString() ?: node.contentDescription?.toString())?.trim()?.takeIf { it.isNotEmpty() }
