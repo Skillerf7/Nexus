@@ -19,6 +19,10 @@ class LocalModelIntentRecognizer(
     override suspend fun recognize(input: String, context: AgentContext): List<Intent> {
         // Sehr kurze Eingaben (typisch: Antworten auf Rückfragen) nicht durch das Modell schicken.
         if (input.trim().split(Regex("\\s+")).size < 3) return emptyList()
+        // Smalltalk und allgemeine Fragen („wie heißt du“) gehen direkt an das Modell, nicht in die Funktionswahl:
+        // kleine Modelle ordnen sie sonst gern einer Gerätefunktion zu. Klassifiziert wird nur bei Funktionsbezug.
+        val lower = input.lowercase()
+        if (TOOL_HINTS.none { it in lower }) return emptyList()
         if (localAi.status() !is LocalAiEngine.EngineStatus.Ready) return emptyList()
         val raw = LocalModelText.collect(
             localAi,
@@ -61,6 +65,13 @@ class LocalModelIntentRecognizer(
 
     companion object {
         private const val MAX_PARAM = 200
+
+        /** Wortstücke, die auf eine Assistenten-Funktion hindeuten. Ohne Treffer wird das Modell nicht zur Funktionswahl gefragt. */
+        internal val TOOL_HINTS = listOf(
+            "akku", "batterie", "speicher", "gerät", "handy", "smartphone", "notiz", "projekt", "aufgabe", "todo",
+            "wetter", "regen", "temperatur", "kleid", "outfit", "anziehen", "recherch", "suche", "such ", "google",
+            "internet", "nachricht", "news", "aktuell", "hilfe", "was kannst", "browser", "brave", "öffne"
+        )
         private const val SYSTEM = "Du klassifizierst Eingaben für einen Smartphone-Assistenten. Du antwortest ausschließlich mit JSON."
 
         /** Nur lesende Absichten. Namen entsprechen den Vorlagen im RuleBasedPlanner. */

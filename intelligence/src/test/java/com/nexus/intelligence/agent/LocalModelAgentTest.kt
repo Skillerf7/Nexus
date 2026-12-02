@@ -37,7 +37,7 @@ class LocalModelAgentTest {
 
     @Test fun valid_model_output_becomes_an_llm_intent() = runTest {
         val ai = ScriptedAi(true, "Hier: {\"intent\":\"weather.forecast\",\"params\":{\"location\":\"Hamm\",\"when\":\"morgen\",\"evil\":\"x\"}}")
-        val intents = LocalModelIntentRecognizer(ai).recognize("wie wird es morgen in Hamm", ctx)
+        val intents = LocalModelIntentRecognizer(ai).recognize("wie wird das wetter morgen in Hamm", ctx)
         val i = intents.single()
         assertEquals("weather.forecast", i.name)
         assertEquals(IntentSource.LLM, i.source)
@@ -50,14 +50,21 @@ class LocalModelAgentTest {
     }
 
     @Test fun garbage_or_none_is_ignored() = runTest {
-        assertTrue(LocalModelIntentRecognizer(ScriptedAi(true, "Keine Ahnung")).recognize("irgendwas ganz anderes hier", ctx).isEmpty())
-        assertTrue(LocalModelIntentRecognizer(ScriptedAi(true, "{\"intent\":\"none\"}")).recognize("irgendwas ganz anderes hier", ctx).isEmpty())
-        assertTrue(LocalModelIntentRecognizer(ScriptedAi(true, "{kaputt")).recognize("irgendwas ganz anderes hier", ctx).isEmpty())
+        assertTrue(LocalModelIntentRecognizer(ScriptedAi(true, "Keine Ahnung")).recognize("zeig mir bitte das wetter", ctx).isEmpty())
+        assertTrue(LocalModelIntentRecognizer(ScriptedAi(true, "{\"intent\":\"none\"}")).recognize("zeig mir bitte das wetter", ctx).isEmpty())
+        assertTrue(LocalModelIntentRecognizer(ScriptedAi(true, "{kaputt")).recognize("zeig mir bitte das wetter", ctx).isEmpty())
     }
 
     @Test fun without_ready_model_the_model_is_not_called() = runTest {
         val ai = ScriptedAi(false, "{\"intent\":\"device.battery\"}")
         assertTrue(LocalModelIntentRecognizer(ai).recognize("wie voll ist der akku gerade", ctx).isEmpty())
+        assertEquals(0, ai.calls)
+    }
+
+    @Test fun smalltalk_never_goes_to_intent_selection() = runTest {
+        val ai = ScriptedAi(true, "{\"intent\":\"device.info\"}")
+        assertTrue(LocalModelIntentRecognizer(ai).recognize("wie heißt du eigentlich", ctx).isEmpty())
+        assertTrue(LocalModelIntentRecognizer(ai).recognize("wie geht es dir heute", ctx).isEmpty())
         assertEquals(0, ai.calls)
     }
 
