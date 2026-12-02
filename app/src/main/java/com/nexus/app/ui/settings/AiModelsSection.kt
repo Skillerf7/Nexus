@@ -90,7 +90,8 @@ fun AiModelsSection(app: NexusApplication) {
         when (val a = activation) {
             is ActivationState.Working -> {
                 Text("${a.step} …", style = MaterialTheme.typography.bodyMedium)
-                if (a.progress != null) LinearProgressIndicator(progress = { a.progress }, modifier = Modifier.fillMaxWidth())
+                val p = a.progress
+                if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             is ActivationState.Failed -> Text(a.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
