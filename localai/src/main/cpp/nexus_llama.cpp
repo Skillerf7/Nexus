@@ -105,7 +105,6 @@ Java_com_nexus_localai_runtime_JniLlama_nativeLoad(JNIEnv * env, jobject, jstrin
 
     llama_model_params mp = llama_model_default_params();
     mp.n_gpu_layers = 0;   // reine CPU-Inferenz
-    mp.use_mmap = true;
     llama_model * model = llama_model_load_from_file(p.c_str(), mp);
     if (model == nullptr) {
         set_error("llama.cpp konnte das Modell nicht laden (Format, Architektur oder Speicher).");
