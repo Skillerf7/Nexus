@@ -91,22 +91,33 @@ class AccessibilityBrowserDriver : BrowserDriver {
 
     override fun clickByTitle(title: String): Boolean {
         val root = AccessibilityBridge.braveRoot() ?: return false
+        // 1. exakter Treffer, 2. Treffer über den Anfang des Titels (Seite kann sich zwischen Lesen und Klicken leicht ändern)
+        if (clickMatching(root) { it == title }) return true
+        val prefix = title.take(40)
+        return prefix.length >= 15 && clickMatching(root) { it.startsWith(prefix) }
+    }
+
+    /**
+     * Klickt den ersten sichtbaren Treffer, der sich wirklich anklicken lässt. Ein nicht klickbarer Treffer
+     * (z. B. ein Textknoten mit gleichem Label) beendet die Suche nicht – vorher brach sie dort ab und meldete „nicht klickbar“.
+     */
+    private fun clickMatching(root: AccessibilityNodeInfo, matches: (String) -> Boolean): Boolean {
         var clicked = false
         walk(root, 0, intArrayOf(0)) { node ->
-            if (!node.isPassword && labelOf(node) == title) {
+            val label = if (!node.isPassword && node.isVisibleToUser && !isBrowserChrome(node)) labelOf(node) else null
+            if (label != null && matches(label)) {
                 var target: AccessibilityNodeInfo? = node
                 var hops = 0
-                while (target != null && !target.isClickable && hops < 5) {
+                while (target != null && hops <= 6) {
+                    if (target.isClickable && target.isEnabled && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        clicked = true
+                        break
+                    }
                     target = target.parent
                     hops++
                 }
-                if (target != null && target.isClickable) {
-                    clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                }
-                true
-            } else {
-                false
             }
+            clicked
         }
         return clicked
     }
