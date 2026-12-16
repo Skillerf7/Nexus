@@ -70,7 +70,7 @@ class LocalModelIntentRecognizer(
         internal val TOOL_HINTS = listOf(
             "akku", "batterie", "speicher", "gerät", "handy", "smartphone", "notiz", "projekt", "aufgabe", "todo",
             "wetter", "regen", "temperatur", "kleid", "outfit", "anziehen", "recherch", "suche", "such ", "google",
-            "internet", "nachricht", "news", "aktuell", "hilfe", "was kannst", "browser", "brave", "öffne"
+            "internet", "nachrichten", "news", "aktuell", "hilfe", "was kannst", "browser", "brave", "öffne"
         )
         private const val SYSTEM = "Du klassifizierst Eingaben für einen Smartphone-Assistenten. Du antwortest ausschließlich mit JSON."
 

@@ -344,13 +344,26 @@ fun AssistantScreen(autoListen: Boolean = false) {
         }
     }
 
+    // Kopfzeile: tatsächlicher Zustand der lokalen KI statt fest eingetragenem Text
+    val aiActivation by app.localAi.activation.collectAsState()
+    val aiStats by app.localAi.lastStats.collectAsState()
+    var aiLabel by remember { mutableStateOf("Lokale KI wird geprüft …") }
+    LaunchedEffect(aiActivation, aiStats) {
+        aiLabel = when (val st = app.localAi.status()) {
+            is com.nexus.localai.LocalAiEngine.EngineStatus.Ready -> "Lokales Modell: ${st.model.name}"
+            com.nexus.localai.LocalAiEngine.EngineStatus.NoModelLoaded -> "Kein Modell aktiv"
+            is com.nexus.localai.LocalAiEngine.EngineStatus.NoBackend -> "Lokale KI nicht verfügbar"
+            is com.nexus.localai.LocalAiEngine.EngineStatus.Failed -> "Modell-Fehler"
+        }
+    }
+
     // ---------------------------------------------------------------- Oberfläche
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Assistant", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    "Regelbasierter Agent • Lokale KI nicht verfügbar • Bildanalyse lokal",
+                    "Regelbasierter Agent • $aiLabel • Bildanalyse lokal",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

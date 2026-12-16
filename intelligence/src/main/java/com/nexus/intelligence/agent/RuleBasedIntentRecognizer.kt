@@ -155,6 +155,7 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         }
         if (set.any { it in MAIL_WORDS }) return listOf(rule("gmail.inbox"))
         if (set.any { it in MUSIC_WORDS }) return listOf(rule("music.library"))
+        messageDraft(text)?.let { return it }
         if (set.any { it in WA_WORDS }) {
             val msg = MESSAGE_TEXT.find(text)?.groupValues?.get(1)?.trim().orEmpty()
             val name = CONTACT_NAME.find(text)?.groupValues?.get(1)?.trim().orEmpty()
@@ -192,6 +193,33 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
 
     private fun rule(name: String, params: Map<String, String> = emptyMap()) =
         Intent(name, params, RULE_CONFIDENCE, IntentSource.RULES)
+
+    /**
+     * „Nachricht an Jason schreiben“, „Schreib eine Nachricht an Jason: bin gleich da“. Ohne Messenger-Angabe wird WhatsApp
+     * angenommen. Fehlen Empfänger oder Text, fragt der Planer nach; gesendet wird erst nach Bestätigung im Assistenten.
+     */
+    private fun messageDraft(text: String): List<Intent>? {
+        val colon = text.indexOf(':')
+        val head = if (colon >= 0) text.substring(0, colon) else text
+        val tokens = head.split(NON_WORD).filter { it.isNotEmpty() }
+        val lower = tokens.map { it.lowercase() }
+        if (lower.none { it in MSG_NOUNS }) return null
+        if (lower.none { it in SEND_VERBS } && colon < 0) return null
+        val body = if (colon >= 0) text.substring(colon + 1).trim() else MSG_BODY.find(text)?.groupValues?.get(1)?.trim().orEmpty()
+        val anIdx = lower.indexOf("an")
+        if (anIdx < 0) {
+            // „Nachricht schreiben“: Empfänger und Text werden erfragt
+            return listOf(rule("whatsapp.send", paramsOf("name" to "", "message" to body)))
+        }
+        val name = ArrayList<String>()
+        for (i in anIdx + 1 until tokens.size) {
+            if (lower[i] in SEND_VERBS || lower[i] in MSG_STOP || name.size >= 3) break
+            name.add(tokens[i])
+        }
+        val who = name.joinToString(" ").trim()
+        if (who.isBlank()) return null
+        return listOf(rule("whatsapp.send", paramsOf("name" to who, "message" to body)))
+    }
 
     private fun paramsOf(vararg pairs: Pair<String, String>): Map<String, String> =
         pairs.filter { it.second.isNotBlank() }.toMap()
@@ -248,6 +276,12 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         val MAIL_WORDS = setOf("gmail", "emails", "e-mails", "mails", "inbox", "posteingang")
         val MUSIC_WORDS = setOf("musik", "playlist", "songs", "lieder", "rap")
         val WA_WORDS = setOf("whatsapp", "wa")
+        val MSG_NOUNS = setOf("nachricht", "sms", "message")
+        val SEND_VERBS = setOf(
+            "schreib", "schreibe", "schreiben", "senden", "sende", "schick", "schicke", "schicken", "verschicken", "versende", "verfassen"
+        )
+        val MSG_STOP = setOf("dass", "und", "mit", "bitte", "jetzt", "mal", "text", "das")
+        val MSG_BODY = Regex("(?i)\\b(?:dass|mit dem text|und sag(?:e)? (?:ihm|ihr)(?: dass)?)\\s+(.+)$")
         val REMIND_WORDS = setOf("erinnerung", "erinnerungen", "erinnere")
         val NOTE_WORDS = setOf("notiz", "notizen")
         val TASK_WORDS = setOf("aufgabe", "aufgaben", "task", "tasks", "todo", "todos")

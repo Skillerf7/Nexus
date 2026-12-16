@@ -166,18 +166,35 @@ class AgentCore(
     private suspend fun notUnderstood(input: String, context: AgentContext): AgentResponse {
         val ready = try { localAi?.status() as? LocalAiEngine.EngineStatus.Ready } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         if (localAi != null && ready != null) {
-            val history = context.recentTurns.takeLast(6).joinToString("\n") {
-                (if (it.role == TurnRole.USER) "Nutzer: " else "NEXUS: ") + it.text.take(300)
+            // Verlauf nur aus früheren Modell-Dialogen: Regelantworten („nicht verstanden“, Toolausgaben) würden ein kleines
+            // Modell dazu bringen, genau diese Sätze nachzusprechen.
+            val turns = context.recentTurns
+            val lines = ArrayList<String>()
+            var i = 0
+            while (i < turns.size - 1) {
+                val u = turns[i]
+                val a = turns[i + 1]
+                if (u.role == TurnRole.USER && a.role == TurnRole.ASSISTANT && a.text.startsWith(MODEL_LABEL)) {
+                    lines.add("Nutzer: " + u.text.take(300))
+                    lines.add("NEXUS: " + a.text.substringAfter("):\n\n", a.text).take(300))
+                    i += 2
+                } else {
+                    i++
+                }
             }
-            val prompt = (if (history.isNotBlank()) "Bisheriges Gespräch:\n$history\n\n" else "") + "Nutzer: $input"
+            val history = lines.takeLast(6).joinToString("\n")
+            val prompt = (if (history.isNotBlank()) "Bisheriges Gespräch:\n$history\n\n" else "") + "Nutzer: $input\nNEXUS:"
             val answer = LocalModelText.collect(
                 localAi,
-                LocalAiEngine.GenerationRequest(prompt, maxTokens = 300, temperature = 0.4f, system = MODEL_SYSTEM_PROMPT),
+                LocalAiEngine.GenerationRequest(
+                    prompt, maxTokens = 300, temperature = 0.4f, system = MODEL_SYSTEM_PROMPT,
+                    stopSequences = listOf("\nNutzer:", "\nNEXUS:")
+                ),
                 timeoutMs = 120_000
-            )
+            )?.trim()?.removePrefix("NEXUS:")?.trim()
             if (!answer.isNullOrBlank()) {
                 return AgentResponse(
-                    "Antwort des lokalen Modells „${ready.model.name}“ (kann Fehler enthalten, kein Internetzugriff):\n\n$answer",
+                    "$MODEL_LABEL „${ready.model.name}“ (kann Fehler enthalten, kein Internetzugriff):\n\n$answer",
                     AgentResponse.Kind.ANSWER
                 )
             }
@@ -211,6 +228,7 @@ class AgentCore(
     }
 
     private companion object {
+        const val MODEL_LABEL = "Antwort des lokalen Modells"
         const val MODEL_SYSTEM_PROMPT =
             "Du bist NEXUS, ein lokaler Assistent auf dem Smartphone. Antworte knapp und auf Deutsch. " +
                 "Du hast hier keinen Zugriff auf das Internet oder auf Gerätedaten. Wenn du etwas nicht sicher weißt, sag das offen."
