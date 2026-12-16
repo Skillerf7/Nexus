@@ -183,9 +183,16 @@ fun AssistantScreen(autoListen: Boolean = false) {
 
     fun formatConfirmDetail(step: PlanStep, spec: ToolActionSpec): String {
         val p = step.call.params
-        val lines = mutableListOf("Aktion: ${step.description}", "Modul: ${step.call.tool}.${step.call.action}", "Risiko: ${spec.risk}")
-        listOf("name","phone","to","subject","message","body","title","draftId").forEach { k ->
-            p[k]?.takeIf { it.isNotBlank() }?.let { lines.add("$k: $it") }
+        val lines = mutableListOf("Aktion: ${step.description}")
+        listOf(
+            "name" to "An", "phone" to "Nummer", "to" to "An", "subject" to "Betreff",
+            "message" to "Nachricht", "body" to "Text", "title" to "Titel", "draftId" to "Entwurf"
+        ).forEach { (k, label) ->
+            p[k]?.takeIf { it.isNotBlank() }?.let { lines.add("$label: $it") }
+        }
+        if (step.call.tool == "whatsapp") {
+            lines.add("")
+            lines.add("Danach öffnet sich WhatsApp mit dem vorbereiteten Text. Das Senden tippst du dort selbst.")
         }
         return lines.joinToString("\n")
     }
@@ -450,6 +457,17 @@ fun AssistantScreen(autoListen: Boolean = false) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Senden", tint = NexusCyan)
             }
         }
+    }
+
+    // Bestätigungsdialog: ohne ihn bliebe der Agent bei „Warte auf Bestätigung…“ hängen
+    pendingConfirm?.let { pc ->
+        AlertDialog(
+            onDismissRequest = { pc.deferred.complete(false) },
+            title = { Text(pc.title) },
+            text = { Text(pc.detail) },
+            confirmButton = { TextButton(onClick = { pc.deferred.complete(true) }) { Text("Ja") } },
+            dismissButton = { TextButton(onClick = { pc.deferred.complete(false) }) { Text("Nein") } }
+        )
     }
 
     if (showMicInfo) {
