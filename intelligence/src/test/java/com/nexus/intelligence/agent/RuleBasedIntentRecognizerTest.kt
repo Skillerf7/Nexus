@@ -167,4 +167,29 @@ class RuleBasedIntentRecognizerTest {
         val intent = recognizer.recognizeText("Akku").single()
         assertEquals(IntentSource.RULES, intent.source)
     }
+
+    @Test fun greeting_triggers_the_daily_briefing() {
+        assertEquals(listOf("daily.briefing"), names("Guten Morgen Nexus"))
+        assertEquals(listOf("daily.briefing"), names("Moin"))
+        assertEquals(listOf("daily.briefing"), names("Guten Morgen Nexus, was gibt's Neues?"))
+        assertEquals(listOf("daily.briefing"), names("Was ist neu?"))
+    }
+
+    @Test fun greeting_with_another_request_keeps_the_other_request() {
+        assertEquals("weather.forecast", recognizer.recognizeText("Guten Morgen, wie wird das Wetter morgen in Köln?").first().name)
+    }
+
+    @Test fun inbox_questions() {
+        assertEquals(listOf("messages.new"), names("Welche Nachrichten hab ich?"))
+        assertEquals(listOf("messages.new"), names("Habe ich neue Mails?"))
+        assertEquals(listOf("messages.new"), names("Hab ich neue WhatsApp Nachrichten?"))
+    }
+
+    @Test fun sending_a_message_is_not_an_inbox_question() {
+        assertEquals("whatsapp.send", recognizer.recognizeText("Neue Nachricht an Jason schreiben").first().name)
+    }
+
+    @Test fun news_headlines_stay_a_web_search() {
+        assertEquals("web.search", recognizer.recognizeText("Was sind die aktuellen Nachrichten heute?").first().name)
+    }
 }

@@ -83,6 +83,13 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         if (taskVerbs != null) return listOf(rule("tasks.open"))
         if (projectVerbs != null) return listOf(rule("projects.list"))
 
+        // 3b. Begrüßung und persönlicher Posteingang („Guten Morgen Nexus“, „Was gibt’s Neues?“, „Welche Nachrichten hab ich?“)
+        val generic = tokens.all { it in GENERIC_WORDS }
+        if (generic && (hasGreeting(tokens) || set.any { it in GENERIC_TRIGGER_WORDS })) {
+            return listOf(rule("daily.briefing"))
+        }
+        if (isInboxQuestion(set)) return listOf(rule("messages.new"))
+
         // 4. Kleiderschrank, Outfit, Wetter, Bild, Browser/Internet
         val route = ROUTE.find(text)
         val routeOrigin = route?.groupValues?.get(1)?.let { cleanup(it) }.orEmpty()
@@ -221,6 +228,30 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         return listOf(rule("whatsapp.send", paramsOf("name" to who, "message" to body)))
     }
 
+    private fun hasGreeting(tokens: List<String>): Boolean {
+        if (tokens.any { it in GREETING_WORDS }) return true
+        val i = tokens.indexOf("guten")
+        if (i >= 0 && i + 1 < tokens.size && tokens[i + 1] in GREETING_PARTS) return true
+        return tokens.size <= 2 && tokens.first() == "morgen"
+    }
+
+    /**
+     * „Welche Nachrichten hab ich?“, „Habe ich neue Mails?“ – nicht aber „Neue Nachricht an Jason“ (Senden)
+     * und nicht „aktuelle Nachrichten“ (Nachrichtenlage im Internet).
+     */
+    private fun isInboxQuestion(set: Set<String>): Boolean {
+        if (set.any { it in SEND_VERBS || it in STRONG_CREATE }) return false
+        val fresh = set.any { it in FRESH_WORDS }
+        val personal = set.any { it in PERSONAL_WORDS }
+        if ("an" in set && !personal) return false
+        val channel = set.any { it in INBOX_CHANNEL_WORDS }
+        val ask = set.any { it in INBOX_ASK_WORDS }
+        if (channel && (fresh || personal || ask)) return true
+        val messages = set.any { it in INBOX_MESSAGE_WORDS }
+        val newsy = set.any { (it in NEWS_ASK_WORDS && it != "neues") || it.startsWith("politi") }
+        return messages && !newsy && (personal || fresh)
+    }
+
     private fun paramsOf(vararg pairs: Pair<String, String>): Map<String, String> =
         pairs.filter { it.second.isNotBlank() }.toMap()
 
@@ -282,6 +313,24 @@ class RuleBasedIntentRecognizer : IntentRecognizer {
         )
         val MSG_STOP = setOf("dass", "und", "mit", "bitte", "jetzt", "mal", "text", "das")
         val MSG_BODY = Regex("(?i)\\b(?:dass|mit dem text|und sag(?:e)? (?:ihm|ihr)(?: dass)?)\\s+(.+)$")
+        val GREETING_WORDS = setOf("moin", "moinsen", "hallo", "hi", "hey", "servus", "huhu")
+        val GREETING_PARTS = setOf("morgen", "tag", "abend")
+        val GENERIC_TRIGGER_WORDS = setOf("neu", "neues", "neuigkeiten", "los", "passiert", "liegt")
+        val GENERIC_WORDS = GREETING_WORDS + GREETING_PARTS + GENERIC_TRIGGER_WORDS + setOf(
+            "guten", "nexus", "was", "ist", "gibt", "es", "s", "bei", "mir", "so", "denn", "eigentlich",
+            "noch", "heute", "und", "jetzt", "mal", "sonst", "bitte", "an"
+        )
+        val FRESH_WORDS = setOf("neu", "neue", "neues", "neuen", "ungelesen", "ungelesene", "ungelesenes", "verpasst", "verpasste")
+        val PERSONAL_WORDS = setOf(
+            "ich", "mir", "mich", "meine", "meinen", "meiner", "hab", "habe", "hatte", "bekommen",
+            "eingegangen", "geschrieben", "gemeldet", "verpasst"
+        )
+        val INBOX_CHANNEL_WORDS = setOf(
+            "whatsapp", "gmail", "mail", "mails", "email", "emails", "inbox", "posteingang", "sms",
+            "benachrichtigungen", "mitteilungen"
+        )
+        val INBOX_MESSAGE_WORDS = setOf("nachricht", "nachrichten")
+        val INBOX_ASK_WORDS = setOf("welche", "welchen", "gibt", "hab", "habe", "wer", "hat")
         val REMIND_WORDS = setOf("erinnerung", "erinnerungen", "erinnere")
         val NOTE_WORDS = setOf("notiz", "notizen")
         val TASK_WORDS = setOf("aufgabe", "aufgaben", "task", "tasks", "todo", "todos")

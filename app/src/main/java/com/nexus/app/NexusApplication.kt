@@ -40,6 +40,7 @@ import com.nexus.intelligence.gmail.UnavailableGmailClient
 import com.nexus.intelligence.tools.CalendarTool
 import com.nexus.intelligence.tools.DailyBriefingTool
 import com.nexus.intelligence.tools.GmailTool
+import com.nexus.app.notifications.hasNotificationAccess
 import com.nexus.intelligence.tools.MusicTool
 import com.nexus.intelligence.tools.ReminderTool
 import com.nexus.intelligence.tools.TasksTool
@@ -213,7 +214,7 @@ class NexusApplication : Application() {
                     is com.nexus.intelligence.agent.ToolResult.Failure -> r.message
                 }
             },
-            gmailStatus = { "Gmail nicht angebunden (OAuth fehlt)" }
+            hasNotificationAccess = { hasNotificationAccess(this@NexusApplication) }
         ))
         registry.register(HelpTool(registry))
         toolRegistry = registry

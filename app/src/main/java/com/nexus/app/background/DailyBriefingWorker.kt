@@ -3,6 +3,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.nexus.app.notifications.NexusNotifier
+import com.nexus.app.notifications.hasNotificationAccess
 import com.nexus.database.NexusDatabase
 import com.nexus.intelligence.agent.ToolCall
 import com.nexus.intelligence.agent.ToolResult
@@ -16,7 +17,7 @@ class DailyBriefingWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         val db = NexusDatabase.getInstance(applicationContext)
         val engine = PersonalContextEngine(db.personalContextDao())
         if (engine.getPreference(PersonalContextEngine.PREF_DAILY_BRIEFING_ENABLED) == "false") return Result.success()
-        val tool = DailyBriefingTool(ProjectRepository(db.projectDao()), engine)
+        val tool = DailyBriefingTool(ProjectRepository(db.projectDao()), engine, hasNotificationAccess = { hasNotificationAccess(applicationContext) })
         val text = when (val r = tool.execute(ToolCall("daily", "compose", emptyMap()))) {
             is ToolResult.Success -> r.message.take(240)
             is ToolResult.Failure -> r.message.take(240)

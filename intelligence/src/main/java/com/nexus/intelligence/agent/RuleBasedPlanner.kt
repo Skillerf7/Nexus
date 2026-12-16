@@ -109,11 +109,9 @@ class RuleBasedPlanner(private val registry: ToolRegistry) : Planner {
 
         val TEMPLATES: Map<String, IntentTemplate> = mapOf(
 
-            "daily.briefing" to IntentTemplate(goal = "Tagesübersicht", steps = listOf(
-                StepTemplate(key = "tasks", tool = "tasks", action = "list_open", description = "Aufgaben"),
-                StepTemplate(key = "cal", tool = "calendar", action = "today", description = "Kalender"),
-                StepTemplate(key = "brief", tool = "daily", action = "compose", description = "Übersicht", dependsOn = listOf("tasks", "cal"))
-            )),
+            // Die Übersicht liest Nachrichten, Aufgaben und Kalender selbst; so erscheint nichts doppelt.
+            "daily.briefing" to single("Tagesübersicht", "daily", "compose", "Übersicht"),
+            "messages.new" to single("Neue Nachrichten", "daily", "inbox", "Neues prüfen"),
             "tasks.list_open" to single("Offene Aufgaben", "tasks", "list_open", "Aufgaben"),
             "tasks.create" to IntentTemplate(goal = "Aufgabe", steps = listOf(StepTemplate(key = "c", tool = "tasks", action = "create", description = "Anlegen",
                 mapParams = { mapOf("title" to (it["title"] ?: ""), "priority" to (it["priority"] ?: ""), "due" to (it["due"] ?: ""), "recurrence" to (it["recurrence"] ?: ""), "project" to (it["project"] ?: "")) }))),
