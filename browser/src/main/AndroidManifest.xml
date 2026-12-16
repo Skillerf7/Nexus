@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Paketsichtbarkeit (Android 11+): nötig, um zu prüfen, ob Brave installiert ist -->
+    <queries>
+        <package android:name="com.brave.browser" />
+    </queries>
+
+    <application>
+        <!--
+          Bedienungshilfe-Dienst. Er ist standardmäßig AUS und kann nur vom Benutzer selbst unter
+          Einstellungen → Bedienungshilfen aktiviert werden. Er ist auf das Paket com.brave.browser beschränkt
+          und führt nur Aktionen aus, die der Agent während einer sichtbaren Recherche anfordert.
+        -->
+        <service
+            android:name=".NexusAccessibilityService"
+            android:exported="false"
+            android:label="@string/nexus_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/nexus_accessibility_config" />
+        </service>
+    </application>
+
+</manifest>

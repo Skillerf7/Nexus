@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nexus_accessibility_label">NEXUS Browser-Steuerung</string>
+    <string name="nexus_accessibility_description">Erlaubt NEXUS, auf Anfrage des Benutzers den sichtbaren Brave-Browser zu lesen und darin Suchergebnisse zu öffnen. Eingeschränkt auf Brave. Es werden keine Passwörter gelesen, keine Captchas umgangen und nichts im Hintergrund ausgeführt.</string>
+</resources>

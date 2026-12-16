@@ -1,0 +1,57 @@
+# --- Gradle ---
+.gradle/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/**/build/
+.kotlin/
+
+# --- Android / lokale Konfiguration ---
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+.cxx/
+.externalNativeBuild/
+captures/
+output.json
+proguard/
+lint-results*.xml
+lint-results*.html
+
+# --- Lokale Schlüssel & Zugangsdaten ---
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+secrets.properties
+google-services.json
+service-account*.json
+*.pem
+*.p12
+*.key
+.env
+.env.*
+
+# --- IDE ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.fleet/
+.project
+.classpath
+.settings/
+
+# --- Temporäre / System-Dateien ---
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
+*~
+hs_err_pid*
+
+# --- Lokale KI-Modelle (groß, nicht ins Repository) ---
+*.gguf
