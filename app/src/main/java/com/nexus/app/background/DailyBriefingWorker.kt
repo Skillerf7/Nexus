@@ -11,7 +11,8 @@ import com.nexus.intelligence.tools.DailyBriefingTool
 import com.nexus.projects.ProjectRepository
 
 class DailyBriefingWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result = try {
+    override suspend fun doWork(): Result {
+        return try {
         val db = NexusDatabase.getInstance(applicationContext)
         val engine = PersonalContextEngine(db.personalContextDao())
         if (engine.getPreference(PersonalContextEngine.PREF_DAILY_BRIEFING_ENABLED) == "false") return Result.success()
@@ -25,4 +26,5 @@ class DailyBriefingWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         ReminderScheduler(applicationContext).scheduleDailyBriefingAtHour(hour)
         Result.success()
     } catch (_: Exception) { Result.retry() }
+    }
 }

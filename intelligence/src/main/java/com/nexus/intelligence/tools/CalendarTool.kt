@@ -16,7 +16,8 @@ class CalendarTool(private val context: Context) : Tool {
         ToolActionSpec("create","Termin vorbereiten", listOf(ParamSpec("title","Titel",true), ParamSpec("begin","yyyy-MM-dd HH:mm",true), ParamSpec("end","Ende",false)), ActionRisk.WRITE),
         ToolActionSpec("conflicts","Konflikte", emptyList(), ActionRisk.READ)
     )
-    override suspend fun execute(call: ToolCall): ToolResult = try {
+    override suspend fun execute(call: ToolCall): ToolResult {
+        return try {
         when (call.action) {
             "today" -> {
                 val events = query(dayBounds(0).first, dayBounds(0).second, null)
@@ -56,6 +57,7 @@ class CalendarTool(private val context: Context) : Tool {
         }
     } catch (e: SecurityException) {
         ToolResult.Failure(FailureKind.PERMISSION_MISSING, "Kalenderzugriff fehlt.", permission = "android.permission.READ_CALENDAR")
+    }
     }
     private data class Ev(val title: String, val begin: Long, val end: Long, val allDay: Boolean)
     private fun query(start: Long, end: Long, q: String?): List<Ev> {

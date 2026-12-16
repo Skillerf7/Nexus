@@ -19,7 +19,8 @@ class ReminderTool(private val contextEngine: PersonalContextEngine, private val
         ToolActionSpec("schedule","Planen", listOf(ParamSpec("title","Titel",true), ParamSpec("when","yyyy-MM-dd HH:mm",true), ParamSpec("recurrence","none|daily|weekly",false), ParamSpec("body","Text",false)), ActionRisk.WRITE),
         ToolActionSpec("cancel","Abbrechen", listOf(ParamSpec("key","ID/Key",true)), ActionRisk.WRITE)
     )
-    override suspend fun execute(call: ToolCall): ToolResult = when (call.action) {
+    override suspend fun execute(call: ToolCall): ToolResult {
+        return when (call.action) {
         "schedule" -> {
             val title = call.params["title"].orEmpty().trim()
             val trigger = parse(call.params["when"].orEmpty()) ?: return ToolResult.Failure(FailureKind.INVALID_PARAMS, "Zeit ungültig")
@@ -48,6 +49,7 @@ class ReminderTool(private val contextEngine: PersonalContextEngine, private val
             ToolResult.Success("Abgebrochen: ${rem.title}")
         }
         else -> ToolResult.Failure(FailureKind.UNAVAILABLE, "Unbekannt")
+    }
     }
     private fun parse(raw: String): Long? = try { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = TimeZone.getDefault() }.parse(raw)?.time } catch (_: Exception) { null }
 }

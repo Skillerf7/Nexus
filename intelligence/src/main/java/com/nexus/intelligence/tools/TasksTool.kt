@@ -14,7 +14,8 @@ class TasksTool(private val repository: ProjectRepository, private val contextEn
         ToolActionSpec("list_due","Fällig", emptyList(), ActionRisk.READ),
         ToolActionSpec("complete","Erledigen", listOf(ParamSpec("title","Titel",true)), ActionRisk.WRITE)
     )
-    override suspend fun execute(call: ToolCall): ToolResult = when (call.action) {
+    override suspend fun execute(call: ToolCall): ToolResult {
+        return when (call.action) {
         "create" -> {
             val title = call.params["title"].orEmpty().trim()
             if (title.isBlank()) ToolResult.Failure(FailureKind.INVALID_PARAMS, "Titel fehlt")
@@ -49,5 +50,6 @@ class TasksTool(private val repository: ProjectRepository, private val contextEn
             }
         }
         else -> ToolResult.Failure(FailureKind.UNAVAILABLE, "Unbekannt")
+    }
     }
 }
