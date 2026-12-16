@@ -11,7 +11,7 @@ class MessageDraftTest {
     @Test fun message_to_name_without_text_asks_later() {
         val i = one("Nachricht an jason schreiben")
         assertEquals("whatsapp.send", i.name)
-        assertEquals("jason", i.params["name"]); assertEquals("", i.params["message"])
+        assertEquals("jason", i.params["name"]); assertTrue(i.params["message"].isNullOrBlank()) // fehlt -> Planer fragt nach
     }
 
     @Test fun message_with_colon_carries_the_text() {
@@ -27,7 +27,7 @@ class MessageDraftTest {
 
     @Test fun message_without_recipient_asks_for_recipient() {
         val i = one("Nachricht schreiben")
-        assertEquals("whatsapp.send", i.name); assertEquals("", i.params["name"])
+        assertEquals("whatsapp.send", i.name); assertTrue(i.params["name"].isNullOrBlank()) // fehlt -> Planer fragt „An wen?“
     }
 
     @Test fun news_words_are_not_messages() {
